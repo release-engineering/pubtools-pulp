@@ -1,3 +1,5 @@
+import datetime
+
 import pytest
 from mock import patch
 
@@ -86,6 +88,7 @@ def _setup_controller(controller):
     erratum = ErratumUnit(
         id="RHSA-1234:56",
         version="2",
+        updated="2026-09-30 00:00:00 UTC",
         content_types=["rpm", "module"],
         references=[
             ErratumReference(
@@ -145,6 +148,8 @@ def test_fix_cves(command_tester):
     assert updated_erratum.id == "RHSA-1234:56"
     # erratum version bumped
     assert updated_erratum.version == "3"
+    assert updated_erratum.updated != "2026-09-30 00:00:00 UTC"
+    datetime.datetime.strptime(updated_erratum.updated, "%Y-%m-%d %H:%M:%S UTC")
     cves = sorted([ref for ref in updated_erratum.references if ref.type == "cve"])
     # only new CVEs in the erratum
     assert len(cves) == 2
@@ -224,6 +229,7 @@ def test_no_update_on_same_cves(command_tester):
     assert erratum.id == "RHSA-1234:56"
     # no updates. erratum version not bumped.
     assert erratum.version == "2"
+    assert erratum.updated == "2026-09-30 00:00:00 UTC"
     cves = sorted([ref for ref in erratum.references if ref.type == "cve"])
     # same CVE exists
     assert len(cves) == 1

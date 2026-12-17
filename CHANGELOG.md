@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-- n/a
+- `fix-cves` added updated function to process_erratum_for_upload which, sets the erratum `updated` timestamp to the current time when CVEs changed
 
 ## [1.35.0] - 2026-12-01
 
