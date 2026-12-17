@@ -1,5 +1,6 @@
 import sys
 import os
+import datetime
 import logging
 import random
 import attr
@@ -65,11 +66,13 @@ class FixCves(PulpClientService, Publisher, PulpTask):
 
         # updated version
         version = bump_erratum_version(erratum)
+        updated = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
 
         # update erratum
         # clear repository memberships. It will be evaluated by Pulp.
         erratum = attr.evolve(
-            erratum, references=refs, repository_memberships=None, version=str(version)
+            erratum, references=refs, repository_memberships=None, version=str(version),
+            updated=updated,
         )
 
         LOG.debug("Processed erratum: %s", attr.asdict(erratum))
