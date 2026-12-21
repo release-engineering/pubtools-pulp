@@ -1,4 +1,5 @@
 import datetime
+import re
 
 import pytest
 from mock import patch
@@ -7,6 +8,10 @@ from pubtools.pulplib import FakeController, Repository, RpmUnit, Task
 
 import pubtools._pulp.tasks.garbage_collect as gc_module
 from pubtools._pulp.tasks.garbage_collect import GarbageCollect, entry_point
+
+PULP3_URL = "https://pulp3.example.com"
+PULP3_DOMAIN = "test-domain"
+PULP3_API = "https://pulp3.example.com/api/pulp/test-domain/api/v3"
 
 
 @pytest.fixture
@@ -34,6 +39,26 @@ def _run_test(*repos):
     controller = _get_fake_controller(*repos)
     gc = GarbageCollect()
     arg = ["", "--pulp-url", "http://some.url"]
+
+    with patch("sys.argv", arg):
+        with _patch_pulp_client(controller.client):
+            gc.main()
+    return controller
+
+
+def _run_test_with_pulp3(*repos, extra_args=None):
+    """Run GarbageCollect with both Pulp2 and Pulp3 configured."""
+    controller = _get_fake_controller(*repos)
+    gc = GarbageCollect()
+    arg = [
+        "",
+        "--pulp-url",
+        "http://some.url",
+        "--pulp3-url",
+        PULP3_URL,
+        "--domain",
+        PULP3_DOMAIN,
+    ] + (extra_args or [])
 
     with patch("sys.argv", arg):
         with _patch_pulp_client(controller.client):
@@ -321,3 +346,120 @@ def test_arc_garbage_collect_0items(mock_logger):
     updated_rpm = list(client.get_repository("all-rpm-content").search_content())
     assert len(updated_rpm) == 1
     mock_logger.info.assert_any_call("No all-rpm-content found older than %s", 30)
+
+
+# --- Pulp3 repo cleanup tests ---
+
+
+def _old_pulp_created():
+    """ISO timestamp for a repo created 7 days ago."""
+    dt = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=7)
+    return dt.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+def _new_pulp_created():
+    """ISO timestamp for a repo created 1 day ago (within gc_threshold)."""
+    dt = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=1)
+    return dt.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+def test_pulp3_gc_no_url(mock_logger):
+    """Pulp3 cleanup step is skipped when --pulp3-url is not provided."""
+    _run_test()
+    mock_logger.info.assert_any_call(
+        "Pulp3 URL not provided, skipping Pulp3 repo cleanup"
+    )
+
+
+def test_pulp3_gc_deletes_old_repo(httpx_mock, mock_logger):
+    """Deletes a Pulp3 temp repo older than gc_threshold days."""
+    repo_href = "/api/pulp/test-domain/api/v3/repositories/rpm/rpm/old-repo-id/"
+    task_href = "/api/pulp/test-domain/api/v3/tasks/delete-task-id/"
+
+    # list repos with label
+    httpx_mock.add_response(
+        url=re.compile(re.escape(PULP3_API) + r"/repositories/rpm/rpm/"),
+        method="GET",
+        json={
+            "count": 1,
+            "results": [
+                {
+                    "pulp_href": repo_href,
+                    "name": "rhsm-pulp-sync-old",
+                    "pulp_created": _old_pulp_created(),
+                    "pulp_labels": {"tmp_rhsm_pulp": "true"},
+                }
+            ],
+        },
+        status_code=200,
+    )
+    # delete repo
+    httpx_mock.add_response(
+        url=re.compile(re.escape(PULP3_API) + r"/repositories/rpm/rpm/old-repo-id/"),
+        method="DELETE",
+        json={"task": task_href},
+        status_code=202,
+    )
+    # poll task
+    httpx_mock.add_response(
+        url=re.compile(re.escape(PULP3_API) + r"/tasks/delete-task-id/"),
+        method="GET",
+        json={"state": "completed"},
+        status_code=200,
+        is_reusable=True,
+    )
+
+    _run_test_with_pulp3()
+
+    # Verify pulp_label_select was sent with the correct value
+    list_request = next(
+        r for r in httpx_mock.get_requests()
+        if "repositories/rpm/rpm" in str(r.url) and r.method == "GET"
+    )
+    assert list_request.url.params["pulp_label_select"] == "tmp_rhsm_pulp=true"
+
+    logged_calls = [str(c) for c in mock_logger.info.call_args_list]
+    assert any("rhsm-pulp-sync-old" in c for c in logged_calls)
+    mock_logger.info.assert_any_call("Temporary Pulp3 repo(s) deletion completed")
+
+
+def test_pulp3_gc_skips_recent_repo(httpx_mock, mock_logger):
+    """Does not delete a Pulp3 temp repo newer than gc_threshold days."""
+    httpx_mock.add_response(
+        url=re.compile(re.escape(PULP3_API) + r"/repositories/rpm/rpm/"),
+        method="GET",
+        json={
+            "count": 1,
+            "results": [
+                {
+                    "pulp_href": "/api/pulp/test-domain/api/v3/repositories/rpm/rpm/new-id/",
+                    "name": "rhsm-pulp-sync-new",
+                    "pulp_created": _new_pulp_created(),
+                    "pulp_labels": {"tmp_rhsm_pulp": "true"},
+                }
+            ],
+        },
+        status_code=200,
+    )
+
+    _run_test_with_pulp3()
+
+    mock_logger.info.assert_any_call(
+        "No Pulp3 repo(s) found older than %s day(s)", 5
+    )
+
+
+def test_pulp3_gc_no_repos_found(httpx_mock, mock_logger):
+    """Logs correctly when no labeled Pulp3 repos exist."""
+    httpx_mock.add_response(
+        url=re.compile(re.escape(PULP3_API) + r"/repositories/rpm/rpm/"),
+        method="GET",
+        json={"count": 0, "results": []},
+        status_code=200,
+    )
+
+    _run_test_with_pulp3()
+
+    mock_logger.info.assert_any_call(
+        "No Pulp3 repo(s) found older than %s day(s)", 5
+    )
