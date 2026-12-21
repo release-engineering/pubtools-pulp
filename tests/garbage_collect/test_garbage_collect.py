@@ -413,7 +413,8 @@ def test_pulp3_gc_deletes_old_repo(httpx_mock, mock_logger):
 
     # Verify pulp_label_select was sent with the correct value
     list_request = next(
-        r for r in httpx_mock.get_requests()
+        r
+        for r in httpx_mock.get_requests()
         if "repositories/rpm/rpm" in str(r.url) and r.method == "GET"
     )
     assert list_request.url.params["pulp_label_select"] == "tmp_rhsm_pulp=true"
@@ -444,9 +445,7 @@ def test_pulp3_gc_skips_recent_repo(httpx_mock, mock_logger):
 
     _run_test_with_pulp3()
 
-    mock_logger.info.assert_any_call(
-        "No Pulp3 repo(s) found older than %s day(s)", 5
-    )
+    mock_logger.info.assert_any_call("No Pulp3 repo(s) found older than %s day(s)", 5)
 
 
 def test_pulp3_gc_no_repos_found(httpx_mock, mock_logger):
@@ -460,6 +459,4 @@ def test_pulp3_gc_no_repos_found(httpx_mock, mock_logger):
 
     _run_test_with_pulp3()
 
-    mock_logger.info.assert_any_call(
-        "No Pulp3 repo(s) found older than %s day(s)", 5
-    )
+    mock_logger.info.assert_any_call("No Pulp3 repo(s) found older than %s day(s)", 5)

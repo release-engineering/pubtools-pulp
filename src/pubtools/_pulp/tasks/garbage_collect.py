@@ -104,9 +104,7 @@ class GarbageCollect(PulpClientService, Pulp3ClientService, PulpTask):
                     to_delete.append(repo)
 
             if not to_delete:
-                LOG.info(
-                    "No Pulp3 repo(s) found older than %s day(s)", gc_threshold
-                )
+                LOG.info("No Pulp3 repo(s) found older than %s day(s)", gc_threshold)
                 return
 
             for repo in to_delete:
