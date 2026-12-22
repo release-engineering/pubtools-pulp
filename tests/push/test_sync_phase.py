@@ -163,7 +163,9 @@ def test_sync_multiple_items_same_url_one_sync_op():
             )
         )
 
-    refreshed = [_rpm_item(name=n) for n in ["pkg1-1.0-1.noarch.rpm", "pkg2-1.0-1.noarch.rpm"]]
+    refreshed = [
+        _rpm_item(name=n) for n in ["pkg1-1.0-1.noarch.rpm", "pkg2-1.0-1.noarch.rpm"]
+    ]
 
     with patch.object(
         items[0].__class__,
@@ -280,7 +282,11 @@ def test_sync_tmp_repo_is_temporary():
         sync_feed_url=dist_url,
     )
 
-    with patch.object(item.__class__, "with_pulp_refreshed_after_upload", return_value=f_return(_rpm_item())):
+    with patch.object(
+        item.__class__,
+        "with_pulp_refreshed_after_upload",
+        return_value=f_return(_rpm_item()),
+    ):
         _run_sync_over([item], pulp_client=mock_pulp_client)
 
     created_repo = mock_pulp_client.create_repository.call_args[0][0]
@@ -320,7 +326,11 @@ def test_sync_options_skip_and_require_signature():
     in_queue.put([item])
     in_queue.put(constants.FINISHED)
 
-    with patch.object(item.__class__, "with_pulp_refreshed_after_upload", return_value=f_return(_rpm_item())):
+    with patch.object(
+        item.__class__,
+        "with_pulp_refreshed_after_upload",
+        return_value=f_return(_rpm_item()),
+    ):
         with exitstack([sync_phase]):
             pass
 

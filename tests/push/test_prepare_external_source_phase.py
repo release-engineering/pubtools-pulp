@@ -1,4 +1,5 @@
 """Tests for the PrepareExternalSource phase."""
+
 from unittest.mock import AsyncMock, MagicMock
 
 from pushsource import FilePushItem, RpmPushItem
@@ -8,7 +9,9 @@ from pubtools._pulp.tasks.push.contextlib_compat import exitstack
 from pubtools._pulp.tasks.push.items import PulpFilePushItem, PulpRpmPushItem, State
 
 
-def _make_mock_pulp3_client(dist_url="http://pulp3.example.com/dist/rhsm-pulp-sync-test/"):
+def _make_mock_pulp3_client(
+    dist_url="http://pulp3.example.com/dist/rhsm-pulp-sync-test/",
+):
     """Build a mock async Pulp3 client that simulates repo creation + publish."""
     client = AsyncMock()
     client.__aenter__ = AsyncMock(return_value=client)
@@ -33,6 +36,7 @@ def _run_prep_over(items, pre_push=False, pulp3_client=None):
     if pulp3_client is not None:
         factory = lambda: pulp3_client  # noqa: E731
     else:
+
         def factory():
             raise AssertionError(
                 "pulp3 client must not be created when nothing needs preparing"
@@ -198,7 +202,8 @@ def test_prep_multiple_items_share_one_external_repo():
     items = [
         PulpRpmPushItem(
             pushsource_item=RpmPushItem(
-                name=f"pkg-{i}.rpm", dest=["dest1"],
+                name=f"pkg-{i}.rpm",
+                dest=["dest1"],
                 src=f"https://source.example.com/pkg-{i}.rpm",
                 to_sync=True,
             ),
@@ -228,7 +233,8 @@ def test_prep_mix_of_sync_and_passthrough():
     plain = _rpm_item(name="plain-1.0-1.noarch.rpm")
     to_sync = PulpRpmPushItem(
         pushsource_item=RpmPushItem(
-            name="sync-1.0-1.noarch.rpm", dest=["dest1"],
+            name="sync-1.0-1.noarch.rpm",
+            dest=["dest1"],
             src="https://source.example.com/sync.rpm",
             to_sync=True,
         ),
@@ -258,7 +264,8 @@ def test_prep_already_synced_item_not_sent_to_external_repo():
     )
     missing_item = PulpRpmPushItem(
         pushsource_item=RpmPushItem(
-            name="sync.rpm", dest=["dest1"],
+            name="sync.rpm",
+            dest=["dest1"],
             src="https://source.example.com/sync.rpm",
             to_sync=True,
         ),

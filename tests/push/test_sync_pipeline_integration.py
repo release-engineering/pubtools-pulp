@@ -3,11 +3,17 @@
 These tests drive both phases wired together to verify the complete flow from
 item ingestion through external repo preparation and rhsm-pulp sync.
 """
+
 from unittest.mock import AsyncMock, MagicMock, patch
 from more_executors.futures import f_return
 from pushsource import RpmPushItem
 
-from pubtools._pulp.tasks.push.phase import Context, PrepareExternalSource, Sync, constants
+from pubtools._pulp.tasks.push.phase import (
+    Context,
+    PrepareExternalSource,
+    Sync,
+    constants,
+)
 from pubtools._pulp.tasks.push.contextlib_compat import exitstack
 from pubtools._pulp.tasks.push.items import PulpRpmPushItem, State
 
@@ -27,7 +33,9 @@ def _make_mock_pulp3_client(dist_url):
     return client
 
 
-def _run_pipeline(items, pre_push=False, dist_url="http://pulp3.example.com/dist/rhsm-pulp-sync-test/"):
+def _run_pipeline(
+    items, pre_push=False, dist_url="http://pulp3.example.com/dist/rhsm-pulp-sync-test/"
+):
     """Drive PrepareExternalSource -> Sync over *items* and return
     (output_items, mock_pulp2_client, mock_rhsm_pulp_repo, mock_pulp3_client)."""
     pulp3_client = _make_mock_pulp3_client(dist_url)
@@ -109,7 +117,11 @@ def test_pipeline_sync_item_flows_through_both_phases():
         pulp_state=State.IN_REPOS,
     )
 
-    with patch.object(PulpRpmPushItem, "with_pulp_refreshed_after_upload", return_value=f_return(refreshed)):
+    with patch.object(
+        PulpRpmPushItem,
+        "with_pulp_refreshed_after_upload",
+        return_value=f_return(refreshed),
+    ):
         result, mock_pulp2_client, mock_rhsm_pulp_repo, pulp3_client = _run_pipeline(
             [item], dist_url=dist_url
         )
@@ -150,7 +162,9 @@ def test_pipeline_mix_syncs_some_and_passes_through_others():
     """A mix of sync and non-sync items: sync items are synced, non-sync items pass through."""
     dist_url = "http://pulp3.example.com/dist/rhsm-pulp-sync-mix/"
 
-    plain = PulpRpmPushItem(pushsource_item=RpmPushItem(name="plain.rpm", dest=["dest1"]))
+    plain = PulpRpmPushItem(
+        pushsource_item=RpmPushItem(name="plain.rpm", dest=["dest1"])
+    )
     sync_item = PulpRpmPushItem(
         pushsource_item=RpmPushItem(
             name="sync.rpm",
@@ -165,8 +179,14 @@ def test_pipeline_mix_syncs_some_and_passes_through_others():
         pulp_state=State.IN_REPOS,
     )
 
-    with patch.object(PulpRpmPushItem, "with_pulp_refreshed_after_upload", return_value=f_return(refreshed)):
-        result, _, mock_rhsm_pulp_repo, _ = _run_pipeline([plain, sync_item], dist_url=dist_url)
+    with patch.object(
+        PulpRpmPushItem,
+        "with_pulp_refreshed_after_upload",
+        return_value=f_return(refreshed),
+    ):
+        result, _, mock_rhsm_pulp_repo, _ = _run_pipeline(
+            [plain, sync_item], dist_url=dist_url
+        )
 
     assert len(result) == 2
     mock_rhsm_pulp_repo.sync.assert_called_once()
