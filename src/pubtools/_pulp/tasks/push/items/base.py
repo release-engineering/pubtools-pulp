@@ -94,6 +94,13 @@ class PulpPushItem(object):
     to a single unit (e.g. modulemd YAML files; comps.xml files).
     """
 
+    sync_feed_url = attr.ib(default=None)
+    """Distribution URL of the external Pulp3 repo from which this item should be synced.
+
+    Set by PrepareExternalSource for items whose content must be pulled into rhsm-pulp
+    via sync. None for items that are uploaded locally or already present in Pulp.
+    """
+
     MULTI_UPLOAD_CONTEXT = False
     """
     Can the push item class create a different upload context based on the data

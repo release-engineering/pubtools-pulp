@@ -16,6 +16,7 @@ from .phase import (
     ProgressLogger,
     PostPushActions,
     Sync,
+    PrepareExternalSource,
 )
 from ..common import Publisher, PulpTask
 from ...services import (
@@ -130,20 +131,30 @@ class Push(
         # Figure out the current state of each item in Pulp.
         add_phase(QueryPulp)
 
-        # Sync items from an external source (e.g. Konflux) into Pulp.
+        # Prepare content in an external Pulp3 source for items that need sync.
         #
-        # This phase is always part of the pipeline. Whether any item is
-        # actually synced is decided per item, based on the item's own
-        # requirements (see PulpPushItem.needs_sync), which is driven by the
-        # source of the content rather than by configuration. Items which don't
-        # need a sync simply pass straight through to the Upload phase.
+        # For items whose content resides in an external source (e.g. Konflux),
+        # this phase creates a temporary Pulp3 repository, populates it with
+        # the requested content, and publishes it. Items are tagged with the
+        # resulting distribution URL so the Sync phase can pull them into
+        # rhsm-pulp.
         #
-        # The Pulp3 client is only constructed if there's something to sync,
-        # hence it's passed as a factory: a push with no items to sync doesn't
-        # require any Pulp3 configuration.
+        # Items which don't need a sync simply pass through to the Sync phase,
+        # and the Pulp3 client is only constructed if there's something to
+        # prepare, so a push with no items to sync doesn't require any Pulp3
+        # configuration.
+        add_phase(
+            PrepareExternalSource,
+            pulp3_client_factory=lambda: self.pulp3_client,
+        )
+
+        # Sync items from an external source into rhsm-pulp.
+        #
+        # Items tagged by PrepareExternalSource with a distribution URL are
+        # synced into a temporary YumRepository in rhsm-pulp using the provided
+        # credentials. Items without a URL pass straight through to Upload.
         add_phase(
             Sync,
-            pulp3_client_factory=lambda: self.pulp3_client,
             pulp3_credentials=self.get_pulp3_credentials(),
         )
 
